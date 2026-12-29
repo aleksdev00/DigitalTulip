@@ -1,0 +1,8 @@
+tools/
+desktop/
+android/
+screenshots/
+dist/
+node_modules/
+*.md
+.gitignore

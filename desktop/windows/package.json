@@ -1,0 +1,19 @@
+{
+  "name": "digital-tulip",
+  "productName": "Digital Tulip",
+  "version": "1.0.0",
+  "description": "Digital Tulip - a procedural particle tulip made of glowing purple particles.",
+  "main": "main.js",
+  "author": "Digital Tulip",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "capture": "electron . --capture",
+    "package": "node ../../tools/package-windows.mjs"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "@electron/packager": "^18.3.5"
+  }
+}

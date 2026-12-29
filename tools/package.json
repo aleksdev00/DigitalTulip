@@ -1,0 +1,16 @@
+{
+  "name": "digital-tulip-tools",
+  "private": true,
+  "type": "module",
+  "description": "Build and capture tools for Digital Tulip (web loop video, Android APK).",
+  "scripts": {
+    "loop": "node render-loop.mjs",
+    "apk": "node build-android.mjs"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "puppeteer-core": "^24.0.0",
+    "yauzl": "^3.4.0",
+    "yazl": "^3.3.1"
+  }
+}

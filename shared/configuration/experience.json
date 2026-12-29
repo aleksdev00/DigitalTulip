@@ -1,0 +1,33 @@
+{
+  "message": "",
+  "timeline": {
+    "darknessSeconds": 4.0,
+    "awakeningSeconds": 7.0,
+    "formationSeconds": 11.0,
+    "messageDelaySeconds": 1.8,
+    "messageFadeSeconds": 3.6
+  },
+  "interaction": {
+    "collapseSeconds": 0.85,
+    "burstRiseSeconds": 0.45,
+    "scatterHoldSeconds": 1.15,
+    "reformSeconds": 5.5,
+    "burstDecaySeconds": 1.9
+  },
+  "quality": {
+    "desktop": {
+      "particles": 160000,
+      "pixelRatioCap": 1.5,
+      "pointScale": 1.0,
+      "bloomPasses": 2
+    },
+    "android": {
+      "particles": 120000,
+      "pixelRatioCap": 1.5,
+      "pointScale": 1.0,
+      "bloomPasses": 2,
+      "lowTierParticles": 70000,
+      "midTierParticles": 100000
+    }
+  }
+}
