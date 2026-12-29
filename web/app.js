@@ -157,6 +157,8 @@ gl.enableVertexAttribArray(1);
 gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, STRIDE, 6); // aParams
 gl.enableVertexAttribArray(2);
 gl.vertexAttribPointer(2, 1, gl.UNSIGNED_BYTE, false, STRIDE, 10); // aKind
+gl.enableVertexAttribArray(3);
+gl.vertexAttribPointer(3, 1, gl.UNSIGNED_BYTE, true, STRIDE, 11); // aShade
 gl.bindVertexArray(null);
 
 /* ------------------------------------------------------------------ */
@@ -198,6 +200,21 @@ const FOV = (36 * Math.PI) / 180;
 const FIT_HEIGHT = 2.62;
 let viewProj = new Float32Array(16);
 let projScale = 1;
+
+// Orbit controls: drag to rotate the flower around its stem. Pitch is relative
+// to the original camera elevation.
+const BASE_ELEV = Math.atan2(0.17, FIT_HEIGHT / (2 * Math.tan(FOV / 2)));
+const PITCH_MIN = -0.42;
+const PITCH_MAX = 0.80;
+const ORBIT_SPEED = 0.0085;
+const MAX_ANG_VEL = 5;
+const clampPitch = (p) => (p < PITCH_MIN ? PITCH_MIN : p > PITCH_MAX ? PITCH_MAX : p);
+let orbitYaw = 0;
+let orbitPitch = 0;
+let targetYaw = 0;
+let targetPitch = 0;
+let yawVel = 0;
+let pitchVel = 0;
 
 function mat4Perspective(fovy, aspect, near, far) {
   const f = 1 / Math.tan(fovy / 2);
@@ -250,14 +267,37 @@ function mat4Multiply(a, b) {
 }
 
 function updateCamera() {
-  const dist = FIT_HEIGHT / (2 * Math.tan(FOV / 2));
-  const eye = [0, 0.13, dist];
+  const radius = FIT_HEIGHT / (2 * Math.tan(FOV / 2));
   const center = [0, -0.04, 0];
+  const el = BASE_ELEV + orbitPitch;
+  const ce = Math.cos(el);
+  const se = Math.sin(el);
+  const eye = [
+    center[0] + Math.sin(orbitYaw) * ce * radius,
+    center[1] + se * radius,
+    center[2] + Math.cos(orbitYaw) * ce * radius,
+  ];
   const view = mat4LookAt(eye, center, [0, 1, 0]);
   const proj = mat4Perspective(FOV, viewW / Math.max(1, viewH), 0.1, 40);
   viewProj = mat4Multiply(proj, view);
   projScale = (viewH * 0.5) / Math.tan(FOV / 2);
-  return dist;
+  return radius;
+}
+
+/** Ease the camera toward the drag target and apply inertia after release. */
+function stepOrbit(dt) {
+  if (dragId === null) {
+    targetYaw += yawVel * dt;
+    targetPitch = clampPitch(targetPitch + pitchVel * dt);
+    const damp = Math.exp(-4.5 * dt);
+    yawVel *= damp;
+    pitchVel *= damp;
+    if (Math.abs(yawVel) < 1e-4) yawVel = 0;
+    if (Math.abs(pitchVel) < 1e-4) pitchVel = 0;
+  }
+  const k = 1 - Math.exp(-dt * 18);
+  orbitYaw += (targetYaw - orbitYaw) * k;
+  orbitPitch += (targetPitch - orbitPitch) * k;
 }
 
 /* ------------------------------------------------------------------ */
@@ -403,6 +443,7 @@ function composite(time) {
 }
 
 function drawSceneState() {
+  updateCamera();
   drawScene(sceneTime);
   gl.bindVertexArray(emptyVao);
   drawBloom(qualityCfg.bloomPasses ?? 3);
@@ -450,6 +491,7 @@ let cooldown = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
+  stepOrbit(dt);
   sceneTime += dt;
   renderFrame(dt);
 
@@ -475,19 +517,23 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-// One tap disperses the flower. Two quick taps restart the whole experience
-// from the dark opening, so a single tap waits briefly to see if a second
-// one follows.
+// Drag rotates the flower. A tap (no drag) disperses it; two quick taps
+// restart the whole experience from the dark opening, so a single tap waits
+// briefly to see if a second one follows.
 const DOUBLE_CLICK_MS = 280;
 let clickTimer = 0;
+let dragId = null;
+let lastX = 0;
+let lastY = 0;
+let lastT = 0;
+let dragMoved = 0;
 
 function restartExperience() {
   experience.reset();
   sceneTime = 0;
 }
 
-canvas.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0) return;
+function tapCanvas() {
   if (clickTimer) {
     clearTimeout(clickTimer);
     clickTimer = 0;
@@ -498,7 +544,55 @@ canvas.addEventListener('pointerdown', (e) => {
     clickTimer = 0;
     experience.trigger();
   }, DOUBLE_CLICK_MS);
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (dragId !== null) return;
+  dragId = e.pointerId;
+  lastX = e.clientX;
+  lastY = e.clientY;
+  lastT = performance.now();
+  dragMoved = 0;
+  yawVel = 0;
+  pitchVel = 0;
+  canvas.classList.add('dragging');
+  try { canvas.setPointerCapture(e.pointerId); } catch { /* not supported */ }
 });
+
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== dragId) return;
+  const now = performance.now();
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+  const dtP = Math.max(0.004, (now - lastT) / 1000);
+  lastX = e.clientX;
+  lastY = e.clientY;
+  lastT = now;
+  dragMoved += Math.abs(dx) + Math.abs(dy);
+  if (dragMoved <= 6) return; // still a tap until the pointer moves enough
+  const dYaw = -dx * ORBIT_SPEED;
+  const dPitch = dy * ORBIT_SPEED * 0.75;
+  targetYaw += dYaw;
+  targetPitch = clampPitch(targetPitch + dPitch);
+  yawVel = Math.max(-MAX_ANG_VEL, Math.min(MAX_ANG_VEL, dYaw / dtP));
+  pitchVel = Math.max(-MAX_ANG_VEL, Math.min(MAX_ANG_VEL, dPitch / dtP));
+});
+
+function endPointer(e) {
+  if (e.pointerId !== dragId) return;
+  dragId = null;
+  canvas.classList.remove('dragging');
+  if (e.type === 'pointercancel' || dragMoved > 6) {
+    yawVel = 0;
+    pitchVel = 0;
+    return;
+  }
+  tapCanvas();
+}
+
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 if (!CAPTURE_MODE && !LOOP_MODE) {
@@ -522,6 +616,12 @@ window.__restart = () => {
   restartExperience();
   drawSceneState();
 };
+window.__setRotation = (yaw = 0, pitch = 0) => {
+  orbitYaw = targetYaw = yaw;
+  orbitPitch = targetPitch = clampPitch(pitch);
+  yawVel = pitchVel = 0;
+  drawSceneState();
+};
 window.__advance = (dt) => {
   experience.update(dt);
   sceneTime += dt;
@@ -536,6 +636,8 @@ window.__status = () => ({
   view: [viewW, viewH],
   form: experience.form,
   mode: experience.mode,
+  yaw: orbitYaw,
+  pitch: orbitPitch,
 });
 window.__ready = true;
 console.log('[digital-tulip] ready', JSON.stringify(window.__status()));

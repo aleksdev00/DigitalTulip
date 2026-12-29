@@ -1,5 +1,5 @@
 // Digital Tulip - particle vertex shader (GLSL ES 3.00).
-// Shared verbatim by WebGL2 (Windows) and OpenGL ES 3.0 (Android).
+// Shared verbatim by WebGL2 (Windows/web) and the Android WebView shell.
 //
 // Every particle is one point sprite. Its assembled position comes from the
 // shared tulip geometry; its scattered state, drift, turbulence and burst are
@@ -9,7 +9,8 @@ precision highp float;
 
 layout(location = 0) in vec3 aTarget;   // normalized 0..1, decoded with uHalf
 layout(location = 1) in vec4 aParams;   // x = seed, y = tint, z = order, w = size
-layout(location = 2) in float aKind;    // 0 = flower head, 1 = stem, 2 = leaf, 3 = dust
+layout(location = 2) in float aKind;    // 0 = flower head, 1 = stem/receptacle, 2 = leaf
+layout(location = 3) in float aShade;   // baked light + occlusion, 0..1
 
 uniform mat4  uViewProj;
 uniform vec3  uHalf;        // decode half extent of the packed positions
@@ -56,8 +57,10 @@ void main() {
   ) * (0.06 + 0.09 * h2);
 
   // -------- assembly timing (per particle order) --------
-  float delay = clamp(aParams.z * 0.82 + (h1 - 0.5) * 0.06, 0.0, 0.95);
-  float local = clamp((uForm - delay) / 0.34, 0.0, 1.0);
+  // The latest delay plus the settle window stays below 1.0, so every particle
+  // is fully in place when uForm reaches 1. Nothing is left behind.
+  float delay = clamp(aParams.z * 0.58 + (h1 - 0.5) * 0.04, 0.0, 0.60);
+  float local = clamp((uForm - delay) / 0.38, 0.0, 1.0);
   float form = local * local * (3.0 - 2.0 * local);
 
   // -------- dispersal impulse --------
@@ -71,7 +74,7 @@ void main() {
     sin(uTime * 0.9 + seed * 40.0),
     sin(uTime * 0.72 + seed * 28.0),
     sin(uTime * 0.83 + seed * 36.0)
-  ) * 0.0048 * (0.6 + 0.8 * h3);
+  ) * 0.0030 * (0.6 + 0.8 * h3);
 
   vec3 p = scattered + drift;
   p = mix(p, target + tremble, form);
@@ -91,7 +94,7 @@ void main() {
   // -------- visibility --------
   float revealThresh = h3 * 0.72;
   float reveal = smoothstep(revealThresh, revealThresh + 0.30, uReveal);
-  float flash = exp(-pow((local - 0.92) * 5.0, 2.0)) * mix(0.9, 0.35, aParams.z);
+  float flash = exp(-pow((local - 0.92) * 5.0, 2.0)) * mix(0.9, 0.30, aParams.z);
 
   // Cull hidden and off-screen particles by moving them out of the clip volume.
   // This skips their fragment work completely.
@@ -107,12 +110,12 @@ void main() {
   gl_Position = clip;
 
   // -------- point size with perspective --------
-  float worldSize = mix(0.0032, 0.0080, aParams.w);
+  float worldSize = mix(0.0021, 0.0056, aParams.w);
   float dist = max(0.15, clip.w);
-  gl_PointSize = clamp(worldSize * (uProjScale / dist) * uPointScale, 1.0, 22.0);
+  gl_PointSize = clamp(worldSize * (uProjScale / dist) * uPointScale, 1.0, 18.0);
 
   float depthShade = mix(0.72, 1.0, smoothstep(2.2, 5.2, dist));
-  float emission = reveal * (0.72 + 0.42 * h3) * depthShade + flash * reveal * 0.9 + uGlow * 0.16;
+  float emission = reveal * (0.46 + 0.28 * h3) * depthShade + flash * reveal * 0.7 + uGlow * 0.10;
   // Final assembled tulip is 30% less bright.
   emission *= mix(1.0, 0.70, smoothstep(0.55, 0.98, uForm));
 
@@ -131,6 +134,9 @@ void main() {
     baseColor = palette(aParams.y);
   }
 
-  vColor = baseColor * emission;
+  // Baked light and ambient occlusion give the petals, stem and leaves volume.
+  float shade = mix(0.42, 1.28, aShade);
+
+  vColor = baseColor * (shade * emission);
   vAlpha = reveal;
 }

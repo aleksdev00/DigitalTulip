@@ -10,6 +10,14 @@ and drawn by a shared WebGL2 / OpenGL ES shader. It runs as:
 ## What changed in this version
 
 - "Za tebe" message is removed.
+- The tulip is rebuilt for a realistic look: a closed cup of six layered
+  purple petals with pointed tips, baked light and shadow, a slim curved
+  green stem, and two broad arching green leaves with a midrib groove.
+- No particles are left behind: ambient dust is removed, and every particle
+  is fully in place when the formation ends.
+- The tulip can be rotated: drag with the mouse or one finger to turn it
+  around the stem (left/right and up/down, with inertia). A tap still
+  disperses the flower; a double tap restarts from the dark opening.
 - The completed tulip is 30% less bright.
 - The leaves and stem are green.
 - The top part of the flower head is a 25% darker purple.
@@ -49,6 +57,12 @@ npm run apk
 
 The APK is signed with `android/debug.keystore` (generated on first build, not
 committed). That is fine for direct downloads, not for Google Play.
+
+## Screenshot check
+
+`node tools/snap.mjs --t 23 --yaw 0 --pitch 0 --out dist/snap.png` saves one
+frame of the finished tulip from the web app. `--yaw` and `--pitch` rotate the
+view (radians).
 
 ## Loop video
 
